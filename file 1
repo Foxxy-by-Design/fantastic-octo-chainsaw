@@ -1,0 +1,59 @@
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize
+
+# Base annual consumption (MWh) for a large Vegas casino/hotel
+base_consumption = {
+    'slot_machines': 0.33 * 400_000_000,  # 33% usage
+    'hotel_ops': 0.25 * 400_000_000,      # 25% usage
+    'HVAC': 0.22 * 400_000_000,           # 22% usage
+    'lighting': 0.15 * 400_000_000,       # 15% usage
+    'other': 0.05 * 400_000_000           # 5% usage
+}
+
+# Sustainable strategies effectiveness (fractional reduction)
+strategies = {
+    'upgrade_HVAC': 0.20,     # e.g., efficient chillers, 20% reduction
+    'solar_panels': 0.15,     # solar array covers 15% of daytime use
+    'LED_lighting': 0.30,     # LEDs cut lighting by 30%
+    'power_management': 0.10  # Smart scheduling cuts overall by 10%
+}
+
+def simulate_consumption(consumption, strategy_applied):
+    """Apply strategies and calculate resulting annual consumption."""
+    total = 0
+    for k, v in consumption.items():
+        reduction = 0
+        if k == 'HVAC':
+            reduction += strategies['upgrade_HVAC'] if strategy_applied['upgrade_HVAC'] else 0
+        if k == 'lighting':
+            reduction += strategies['LED_lighting'] if strategy_applied['LED_lighting'] else 0
+        if k in ['slot_machines', 'hotel_ops', 'HVAC', 'lighting', 'other']:
+            reduction += strategies['power_management'] if strategy_applied['power_management'] else 0
+        total += v * (1 - reduction)
+    # Solar panels reduce overall consumption
+    total -= strategies['solar_panels'] * total if strategy_applied['solar_panels'] else 0
+    return total
+
+# Example: Apply all strategies
+strategy_applied = {
+    'upgrade_HVAC': True,
+    'solar_panels': True,
+    'LED_lighting': True,
+    'power_management': True
+}
+optimized_consumption = simulate_consumption(base_consumption, strategy_applied)
+print(f"Optimized annual power consumption: {optimized_consumption/1e6:.2f} million MWh")
+
+# Optimization: What mix of strategies minimizes cost?
+def cost_function(x):
+    # x: array of [upgrade_HVAC, solar_panels, LED_lighting, power_management] (values 0 or 1)
+    applied = {k: bool(round(v)) for k, v in zip(strategies.keys(), x)}
+    consumption = simulate_consumption(base_consumption, applied)
+    # Estimated cost per MWh = $125 (example)
+    return consumption * 125 / 1e6
+
+x0 = [1, 1, 1, 1]  # initial: all strategies applied
+bounds = [(0, 1)] * 4
+result = minimize(cost_function, x0, bounds=bounds, method='L-BFGS-B')
+print(f"Minimum annual energy cost: ${result.fun:.2f} million")
